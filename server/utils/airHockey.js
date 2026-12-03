@@ -6,8 +6,12 @@
 // would need sticky routing by session id.
 import { Room } from 'air-hockey/room';
 
-/** A short match: three rounds, one scene each (ice, sea, desert), first to 3 goals. */
-export const AIR_HOCKEY_RULES = { goals: 3, rounds: 3 };
+/**
+ * A short tournament: three rounds, one scene each (ice, sea, desert), first to 3 goals. Past 4
+ * players each round deals everyone to tables of 4 played side by side; the team that wins the
+ * most tables wins the round. 16 players at most (4 tables): the 17th is told the room is full.
+ */
+export const AIR_HOCKEY_RULES = { goals: 3, rounds: 3, table: 4, players: 16 };
 
 /** Inputs are 5 bytes, a join or a ping a few dozen: anything bigger is dropped. */
 export const MAX_FRAME = 1024;

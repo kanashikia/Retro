@@ -70,7 +70,7 @@ const AirHockeyGame: React.FC<Props> = ({
     return (
       <GameLobby
         meta={META}
-        description="Everyone plays at once, split in two teams. Three short rounds, first to 3 goals: ice, sea, then desert. Steer your paddle with the mouse or a finger."
+        description="Up to 16 players, split in two teams, at tables of 4 played side by side. Three short rounds, first to 3 goals at each table: ice, sea, then desert. Each round goes to the team that wins the most tables, and one podium ranks everyone. Steer your paddle with the mouse or a finger."
         startingLabel="Opening the rink..."
         participants={participants}
         isAdmin={isAdmin}
@@ -92,7 +92,7 @@ const AirHockeyGame: React.FC<Props> = ({
           <span className="shrink-0 px-3 py-1 rounded-full text-xs font-black uppercase tracking-[0.2em]" style={{ background: `${META.color}22`, color: META.color }}>
             {META.emoji} {META.name}
           </span>
-          <span className="hidden sm:block text-text-muted text-sm truncate">Three rounds, first to 3 goals. Your paddle follows the mouse or a finger. 🔊 on the first click.</span>
+          <span className="hidden sm:block text-text-muted text-sm truncate">Tables of 4, three rounds, first to 3 goals. Your paddle follows the mouse or a finger. 🔊 on the first click.</span>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
           {isAdmin ? (

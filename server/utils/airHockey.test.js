@@ -105,4 +105,24 @@ describe('air hockey host', () => {
         expect(toArrayBuffer(new Uint8Array([1, 2, 3]).subarray(1)).byteLength).toBe(2);
         expect(toArrayBuffer('x')).toBeNull();
     });
+
+    it('deals a session of 16 to four tables of 4 with the real game, and turns the 17th away', () => {
+        const h = createAirHockeyHost();
+        const inbox = Array.from({ length: 17 }, () => []);
+        inbox.forEach((box, i) => {
+            h.join(`s${i}`, 'session', `P${i}`, (frame) => typeof frame === 'string' && box.push(JSON.parse(frame)));
+            h.receive(`s${i}`, JSON.stringify({ t: 'join', name: 'ignored' }));
+        });
+        try {
+            const roster = inbox[0].filter((m) => m.t === 'roster').at(-1);
+            const tables = Object.groupBy(roster.players, (p) => p.table);
+            expect(Object.values(tables).map((t) => t.length)).toEqual([4, 4, 4, 4]);
+            Object.values(tables).forEach((t) => expect(new Set(t.map((p) => p.team)).size).toBe(2));
+            expect(inbox[0].filter((m) => m.t === 'match').at(-1)).toMatchObject({ phase: 'ready', round: 1, goals: 3 });
+            expect(inbox[16]).toEqual([{ t: 'full' }]);
+            expect(h.size('session')).toBe(16);
+        } finally {
+            inbox.forEach((_, i) => h.leave(`s${i}`));
+        }
+    });
 });
