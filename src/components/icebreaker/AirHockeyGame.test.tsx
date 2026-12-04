@@ -40,15 +40,25 @@ describe('AirHockeyGame', () => {
   it('lets the admin add bots, up to the seats the players leave', async () => {
     const { socket } = await import('../../services/socket');
     const { props, rerender } = renderGame({ step: 'lobby', airHockeyBots: 2 }, { isAdmin: true });
+    const emit = vi.mocked(socket.emit);
+    emit.mockClear();
+    const answer = () => (emit.mock.calls.at(-1)!.at(-1) as () => void)();
     fireEvent.click(screen.getByRole('button', { name: 'One bot more' }));
-    expect(socket.emit).toHaveBeenLastCalledWith('airhockey:bots', { sessionId: 's1', bots: 3 });
-    // Quick clicks add up before the session comes back, older updates of it aside.
+    expect(emit).toHaveBeenLastCalledWith('airhockey:bots', { sessionId: 's1', bots: 3 }, expect.any(Function));
+    // Quick clicks add up before the server answers; only their last count goes, once it answers,
+    // so the updates reach the session in click order.
     fireEvent.click(screen.getByRole('button', { name: 'One bot more' }));
-    expect(socket.emit).toHaveBeenLastCalledWith('airhockey:bots', { sessionId: 's1', bots: 4 });
+    fireEvent.click(screen.getByRole('button', { name: 'One bot more' }));
+    expect(emit).toHaveBeenCalledTimes(1);
     rerender(<AirHockeyGame {...props} session={session({ step: 'lobby', airHockeyBots: 3 }) as any} />);
-    expect(screen.getByText('4')).toBeInTheDocument();
+    expect(screen.getByText('5')).toBeInTheDocument();
+    answer();
+    expect(emit).toHaveBeenCalledTimes(2);
+    expect(emit).toHaveBeenLastCalledWith('airhockey:bots', { sessionId: 's1', bots: 5 }, expect.any(Function));
+    answer();
+    rerender(<AirHockeyGame {...props} session={session({ step: 'lobby', airHockeyBots: 5 }) as any} />);
     fireEvent.click(screen.getByRole('button', { name: 'One bot less' }));
-    expect(socket.emit).toHaveBeenLastCalledWith('airhockey:bots', { sessionId: 's1', bots: 3 });
+    expect(emit).toHaveBeenLastCalledWith('airhockey:bots', { sessionId: 's1', bots: 4 }, expect.any(Function));
     // One player here: 15 bots fill the room.
     renderGame({ step: 'lobby', airHockeyBots: 15 }, { isAdmin: true });
     expect(screen.getAllByRole('button', { name: 'One bot more' }).at(-1)).toBeDisabled();

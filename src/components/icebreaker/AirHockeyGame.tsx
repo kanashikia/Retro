@@ -52,11 +52,31 @@ const BotPicker: React.FC<{ sessionId: string; bots: number; players: number; is
       setCount(bots);
     }
   }, [bots]);
+  // One update in flight at a time: concurrent ones can reach the session in any order (15 quick
+  // clicks once left 11 bots). Clicks made meanwhile send only their last count, once the server
+  // answers (or after 3 s without an answer).
+  const queued = useRef<number | null>(null);
+  const busy = useRef(false);
+  const send = (n: number) => {
+    busy.current = true;
+    let over = false;
+    const done = () => {
+      if (over) return;
+      over = true;
+      busy.current = false;
+      const next = queued.current;
+      queued.current = null;
+      if (next !== null) send(next);
+    };
+    setTimeout(done, 3000);
+    socket.emit('airhockey:bots', { sessionId, bots: n }, done);
+  };
   const set = (n: number) => {
     const next = Math.min(max, Math.max(0, n));
     sent.current = next;
     setCount(next);
-    socket.emit('airhockey:bots', { sessionId, bots: next });
+    if (busy.current) queued.current = next;
+    else send(next);
   };
   if (!isAdmin) {
     return bots > 0 ? (
