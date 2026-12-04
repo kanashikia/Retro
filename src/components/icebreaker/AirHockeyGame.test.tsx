@@ -64,6 +64,21 @@ describe('AirHockeyGame', () => {
     expect(screen.getAllByRole('button', { name: 'One bot more' }).at(-1)).toBeDisabled();
   });
 
+  it('lowers the bots to the seats left when people arrive, and tells the server', async () => {
+    const { socket } = await import('../../services/socket');
+    const emit = vi.mocked(socket.emit);
+    const { props, rerender } = renderGame({ step: 'lobby', airHockeyBots: 12 }, { isAdmin: true });
+    emit.mockClear();
+    // 4 players and 12 bots fill the 16 seats: 3 more people arrive, 3 bots go.
+    const people = (n: number) => Array.from({ length: n }, (_, i) => ({ ...ana, id: `u${i}` }));
+    rerender(<AirHockeyGame {...props} participants={people(4) as any} />);
+    expect(screen.getByText('12')).toBeInTheDocument();
+    rerender(<AirHockeyGame {...props} participants={people(7) as any} />);
+    expect(screen.getByText('9')).toBeInTheDocument();
+    expect(emit).toHaveBeenLastCalledWith('airhockey:bots', { sessionId: 's1', bots: 9 }, expect.any(Function));
+    expect(screen.getByRole('button', { name: 'One bot more' })).toBeDisabled();
+  });
+
   it("shows a player the admin's bots", () => {
     renderGame({ step: 'lobby', airHockeyBots: 3 });
     expect(screen.getByText(/3 bots play too/)).toBeInTheDocument();

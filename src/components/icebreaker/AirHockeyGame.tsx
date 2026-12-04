@@ -78,6 +78,12 @@ const BotPicker: React.FC<{ sessionId: string; bots: number; players: number; is
     if (busy.current) queued.current = next;
     else send(next);
   };
+  // People who arrive take seats: the count drops to the seats left, and goes to the server.
+  // The game gives a bot's seat to anyone who comes in once it is on (air-hockey 2.0.1).
+  useEffect(() => {
+    if (isAdmin && !disabled && count > max) set(max);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [max]);
   if (!isAdmin) {
     return bots > 0 ? (
       <p className="flex items-center gap-2 text-text-muted text-sm"><Bot className="w-4 h-4" /> {bots} {bots === 1 ? 'bot plays' : 'bots play'} too</p>
