@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { AIR_HOCKEY_RULES, MAX_FRAME, MIN_PING_GAP_MS, createAirHockeyHost, startAirHockeyGame, toArrayBuffer } from './airHockey.js';
+import { AIR_HOCKEY_RULES, MAX_FRAME, MIN_PING_GAP_MS, airHockeyBots, createAirHockeyHost, setAirHockeyBots, startAirHockeyGame, toArrayBuffer } from './airHockey.js';
 
 const fakeRoom = () => ({
     start: vi.fn(),
@@ -23,7 +23,7 @@ describe('air hockey host', () => {
         h.join('b', 's1', 'Bob', vi.fn());
         h.join('c', 's2', 'Chloé', vi.fn());
         expect(rooms).toHaveLength(2);
-        expect(rooms[0].rules).toEqual(AIR_HOCKEY_RULES);
+        expect(rooms[0].rules).toEqual({ ...AIR_HOCKEY_RULES, bots: 0 });
         expect(rooms[0].start).toHaveBeenCalledOnce();
         expect(rooms[0].connect).toHaveBeenCalledTimes(2);
         h.leave('a');
@@ -93,6 +93,20 @@ describe('air hockey host', () => {
         h.join('a', 's2', 'Ana', vi.fn());
         expect(rooms[0].stop).toHaveBeenCalledOnce();
         expect(rooms[1].connect).toHaveBeenCalledOnce();
+    });
+
+    it("opens a game with the admin's bots, which only the game's first join decides", () => {
+        const { h, rooms } = host();
+        h.join('a', 's1', 'Ana', vi.fn(), { bots: 3 });
+        h.join('b', 's1', 'Bob', vi.fn(), { bots: 7 });
+        expect(rooms).toHaveLength(1);
+        expect(rooms[0].rules).toEqual({ ...AIR_HOCKEY_RULES, bots: 3 });
+    });
+
+    it('takes 0 to 15 bots, nothing else', () => {
+        expect([0, 15].map(airHockeyBots)).toEqual([0, 15]);
+        expect([-1, 16, 2.5, '3', null].map(airHockeyBots)).toEqual([null, null, null, null, null]);
+        expect(setAirHockeyBots({ game: 'airhockey', step: 'lobby' }, 4)).toEqual({ game: 'airhockey', step: 'lobby', airHockeyBots: 4 });
     });
 
     it('starts the game for the whole session', () => {

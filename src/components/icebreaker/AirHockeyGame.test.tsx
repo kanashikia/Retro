@@ -37,6 +37,29 @@ describe('AirHockeyGame', () => {
     expect(game.airHockey).not.toHaveBeenCalled();
   });
 
+  it('lets the admin add bots, up to the seats the players leave', async () => {
+    const { socket } = await import('../../services/socket');
+    const { props, rerender } = renderGame({ step: 'lobby', airHockeyBots: 2 }, { isAdmin: true });
+    fireEvent.click(screen.getByRole('button', { name: 'One bot more' }));
+    expect(socket.emit).toHaveBeenLastCalledWith('airhockey:bots', { sessionId: 's1', bots: 3 });
+    // Quick clicks add up before the session comes back, older updates of it aside.
+    fireEvent.click(screen.getByRole('button', { name: 'One bot more' }));
+    expect(socket.emit).toHaveBeenLastCalledWith('airhockey:bots', { sessionId: 's1', bots: 4 });
+    rerender(<AirHockeyGame {...props} session={session({ step: 'lobby', airHockeyBots: 3 }) as any} />);
+    expect(screen.getByText('4')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'One bot less' }));
+    expect(socket.emit).toHaveBeenLastCalledWith('airhockey:bots', { sessionId: 's1', bots: 3 });
+    // One player here: 15 bots fill the room.
+    renderGame({ step: 'lobby', airHockeyBots: 15 }, { isAdmin: true });
+    expect(screen.getAllByRole('button', { name: 'One bot more' }).at(-1)).toBeDisabled();
+  });
+
+  it("shows a player the admin's bots", () => {
+    renderGame({ step: 'lobby', airHockeyBots: 3 });
+    expect(screen.getByText(/3 bots play too/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'One bot more' })).not.toBeInTheDocument();
+  });
+
   it('loads the game once it is on, under the player name, and destroys it on leave', async () => {
     const { unmount } = renderGame({ step: 'play' });
     await waitFor(() => expect(game.airHockey).toHaveBeenCalledOnce());

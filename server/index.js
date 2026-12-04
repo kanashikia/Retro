@@ -40,7 +40,7 @@ import {
     setExcludedGames,
     FALLBACK_QUESTIONS,
 } from './utils/iceBreaker.js';
-import { createAirHockeyHost, startAirHockeyGame } from './utils/airHockey.js';
+import { airHockeyBots, createAirHockeyHost, setAirHockeyBots, startAirHockeyGame } from './utils/airHockey.js';
 import { createTinyFpsHost, isFpsMap, isFpsOn, setFpsMap, signFpsTicket, startTinyFpsGame, verifyFpsTicket } from './utils/tinyFps.js';
 import {
     CANNED_CHARADES,
@@ -1753,7 +1753,8 @@ Réponds avec un objet JSON { "entries": [ { "word": "...", "definition": "..." 
             }
             const name = String(auth.actor.name ?? 'Player').slice(0, 16);
             airHockey.join(socket.id, auth.sessionId, name, (frame) =>
-                typeof frame === 'string' ? socket.emit('airhockey:frame', frame) : socket.volatile.emit('airhockey:frame', frame));
+                typeof frame === 'string' ? socket.emit('airhockey:frame', frame) : socket.volatile.emit('airhockey:frame', frame),
+                { bots: airHockeyBots(state.airHockeyBots) ?? 0 });
             cb(callback, { success: true });
         } catch (e) {
             console.error('[airhockey:join]', e);
@@ -1765,6 +1766,25 @@ Réponds avec un objet JSON { "entries": [ { "word": "...", "definition": "..." 
     socket.on('airhockey:leave', () => airHockey.leave(socket.id));
 
     // Tiny FPS: the admin picks the map in the lobby, nobody else.
+    // The admin's bot count in the Air Hockey lobby, for the game its Start opens.
+    socket.on('airhockey:bots', async ({ sessionId, bots }, callback) => {
+        try {
+            if (airHockeyBots(bots) === null) return cb(callback, { error: 'Invalid bot count' });
+            const auth = await authorizeActor(socket.id, sessionId, { requireAdmin: true });
+            if (auth.error) return cb(callback, auth);
+            const res = await mutateSession(auth.sessionId, auth.session, (data) => {
+                if (data.phase !== 'ICE_BREAKER') return null;
+                const state = normalizeIceBreakerState(data.iceBreakerState);
+                if (state.game !== 'airhockey' || state.step === 'play') return null;
+                return { ...data, iceBreakerState: setAirHockeyBots(state, bots) };
+            });
+            cb(callback, res);
+        } catch (e) {
+            console.error('[airhockey:bots]', e);
+            cb(callback, { error: e.message });
+        }
+    });
+
     socket.on('tinyfps:map', async ({ sessionId, map }, callback) => {
         try {
             if (!isFpsMap(map)) return cb(callback, { error: 'Unknown map' });

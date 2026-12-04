@@ -19,6 +19,15 @@ export const MAX_FRAME = 1024;
 /** The game pings every 2 s: a socket's pings closer than this are dropped, not answered. */
 export const MIN_PING_GAP_MS = 1000;
 
+/** Bots the admin may add: with one player, they fill the room. */
+export const MAX_AIR_HOCKEY_BOTS = AIR_HOCKEY_RULES.players - 1;
+
+/** A bot count the admin may pick, or null. */
+export const airHockeyBots = (n) => (Number.isInteger(n) && n >= 0 && n <= MAX_AIR_HOCKEY_BOTS ? n : null);
+
+/** The admin's pick in the lobby. */
+export const setAirHockeyBots = (state, bots) => ({ ...state, airHockeyBots: bots });
+
 /** The lobby's start: the game is on for everyone in the session. */
 export const startAirHockeyGame = (state, now = Date.now()) => ({ ...state, step: 'play', roundStartedAt: now });
 
@@ -50,11 +59,13 @@ export const createAirHockeyHost = ({ rules = AIR_HOCKEY_RULES, makeRoom = (r) =
     };
 
     // `send` delivers one frame to that socket. The name is the session's, never the client's.
-    const join = (socketId, sessionId, name, send) => {
+    // `bots`: the admin's pick, for a game this join opens (the room's bots join with its first
+    // player and leave with its last).
+    const join = (socketId, sessionId, name, send, { bots = 0 } = {}) => {
         leave(socketId);
         let game = games.get(sessionId);
         if (!game) {
-            game = { room: makeRoom(rules), conns: new Set() };
+            game = { room: makeRoom({ ...rules, bots }), conns: new Set() };
             games.set(sessionId, game);
             game.room.start();
         }
@@ -87,7 +98,7 @@ export const createAirHockeyHost = ({ rules = AIR_HOCKEY_RULES, makeRoom = (r) =
         if (bytes && bytes.byteLength <= MAX_FRAME) game.room.receive(peer.conn, bytes);
     };
 
-    /** Players in a session's game. */
+    /** Players in a session's game, its bots included. */
     const size = (sessionId) => games.get(sessionId)?.room.size ?? 0;
 
     return { join, receive, leave, size };

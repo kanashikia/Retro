@@ -3,7 +3,7 @@ import { SessionState, User } from '../../types';
 import { getGameMeta } from '../../icebreaker/games';
 import { airHockeySocket } from '../../icebreaker/airHockeySocket';
 import { socket } from '../../services/socket';
-import { AlertCircle, LogOut, Shuffle, Trophy } from 'lucide-react';
+import { AlertCircle, Bot, LogOut, Minus, Plus, Shuffle, Trophy } from 'lucide-react';
 import { GameLobby } from './shared';
 import AirHockeyLogo from './AirHockeyLogo';
 
@@ -30,6 +30,55 @@ const SCENES = [
   { name: 'Sea', what: 'Vortices, a shark', bg: 'linear-gradient(135deg, #1f8a9e, #0d4f7a)' },
   { name: 'Desert', what: 'Whirlwinds, a genie', bg: 'linear-gradient(135deg, #f0a040, #c8642a)' },
 ];
+
+/** A room holds 16: bots fill what the players leave, one player at least. */
+const SEATS = 16;
+
+/**
+ * The admin adds bots, played by the server on top of the players and balanced across the teams;
+ * everyone else sees how many will play.
+ */
+const BotPicker: React.FC<{ sessionId: string; bots: number; players: number; isAdmin: boolean; disabled: boolean }> = ({
+  sessionId, bots, players, isAdmin, disabled,
+}) => {
+  const max = Math.max(0, SEATS - Math.max(1, players));
+  // Its own count, so quick clicks add up: the session's updates for older clicks are ignored
+  // until the one for the last click comes back.
+  const [count, setCount] = useState(bots);
+  const sent = useRef<number | null>(null);
+  useEffect(() => {
+    if (sent.current === null || sent.current === bots) {
+      sent.current = null;
+      setCount(bots);
+    }
+  }, [bots]);
+  const set = (n: number) => {
+    const next = Math.min(max, Math.max(0, n));
+    sent.current = next;
+    setCount(next);
+    socket.emit('airhockey:bots', { sessionId, bots: next });
+  };
+  if (!isAdmin) {
+    return bots > 0 ? (
+      <p className="flex items-center gap-2 text-text-muted text-sm"><Bot className="w-4 h-4" /> {bots} {bots === 1 ? 'bot plays' : 'bots play'} too</p>
+    ) : null;
+  }
+  const step = 'w-9 h-9 flex items-center justify-center rounded-xl border border-border text-text hover:bg-primary/10 transition-colors disabled:opacity-40';
+  return (
+    <div className="flex items-center gap-3 bg-surface border border-border rounded-2xl px-4 py-3">
+      <Bot className="w-5 h-5 text-primary" />
+      <span className="font-bold text-text">Bots</span>
+      <button type="button" className={step} aria-label="One bot less" disabled={disabled || count <= 0} onClick={() => set(count - 1)}>
+        <Minus className="w-4 h-4" />
+      </button>
+      <span className="w-6 text-center font-black text-lg tabular-nums" aria-live="polite">{count}</span>
+      <button type="button" className={step} aria-label="One bot more" disabled={disabled || count >= max} onClick={() => set(count + 1)}>
+        <Plus className="w-4 h-4" />
+      </button>
+      <span className="text-xs text-text-muted max-w-40 text-left">On top of the players, split across the teams.</span>
+    </div>
+  );
+};
 
 /**
  * The rink: the game is loaded on demand, in its own chunk, and mounted in its own Shadow DOM.
@@ -96,6 +145,13 @@ const AirHockeyGame: React.FC<Props> = ({
             </li>
           ))}
         </ol>
+        <BotPicker
+          sessionId={session.id}
+          bots={session.iceBreakerState?.airHockeyBots ?? 0}
+          players={participants.length}
+          isAdmin={isAdmin}
+          disabled={isStarting}
+        />
       </GameLobby>
     );
   }
