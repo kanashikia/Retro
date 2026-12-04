@@ -107,15 +107,26 @@ export const GameLobby: React.FC<{
   onChangeGame: () => void;
   /** The game's own settings, under its description (Tiny FPS: the map). */
   children?: React.ReactNode;
-}> = ({ meta, description, participants, isAdmin, isStarting, startingLabel, minPlayers = 1, onStart, onChangeGame, children }) => {
+  /** The game's own logo, in place of its emoji tile and name (the name stays for screen readers). */
+  logo?: React.ReactNode;
+}> = ({ meta, description, participants, isAdmin, isStarting, startingLabel, minPlayers = 1, onStart, onChangeGame, children, logo }) => {
   const enough = participants.length >= minPlayers;
   return (
     <div className="flex flex-col items-center justify-center min-h-[60vh] gap-8 text-center">
       <div className="space-y-3 ib-fade-up">
-        <div className="w-20 h-20 rounded-3xl flex items-center justify-center mx-auto text-4xl ib-float" style={{ background: `${meta.color}22` }}>
-          {meta.emoji}
-        </div>
-        <h2 className="text-3xl font-black text-text">{meta.name}</h2>
+        {logo ? (
+          <>
+            <div className="ib-float" aria-hidden="true">{logo}</div>
+            <h2 className="sr-only">{meta.name}</h2>
+          </>
+        ) : (
+          <>
+            <div className="w-20 h-20 rounded-3xl flex items-center justify-center mx-auto text-4xl ib-float" style={{ background: `${meta.color}22` }}>
+              {meta.emoji}
+            </div>
+            <h2 className="text-3xl font-black text-text">{meta.name}</h2>
+          </>
+        )}
         <p className="text-text-muted max-w-md mx-auto leading-relaxed">{description}</p>
       </div>
 

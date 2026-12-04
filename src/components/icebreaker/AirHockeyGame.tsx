@@ -5,6 +5,7 @@ import { airHockeySocket } from '../../icebreaker/airHockeySocket';
 import { socket } from '../../services/socket';
 import { AlertCircle, LogOut, Shuffle, Trophy } from 'lucide-react';
 import { GameLobby } from './shared';
+import AirHockeyLogo from './AirHockeyLogo';
 
 interface Props {
   session: SessionState;
@@ -22,6 +23,13 @@ interface Props {
 }
 
 const META = getGameMeta('airhockey')!;
+
+/** The three rounds, one scene each, with what stands in the way. */
+const SCENES = [
+  { name: 'Ice', what: 'Icebergs, a penguin', bg: 'linear-gradient(135deg, #5ab8f0, #2a7de1)' },
+  { name: 'Sea', what: 'Vortices, a shark', bg: 'linear-gradient(135deg, #1f8a9e, #0d4f7a)' },
+  { name: 'Desert', what: 'Whirlwinds, a genie', bg: 'linear-gradient(135deg, #f0a040, #c8642a)' },
+];
 
 /**
  * The rink: the game is loaded on demand, in its own chunk, and mounted in its own Shadow DOM.
@@ -70,14 +78,25 @@ const AirHockeyGame: React.FC<Props> = ({
     return (
       <GameLobby
         meta={META}
-        description="Up to 16 players, split in two teams, at tables of 4 played side by side. Three short rounds, first to 3 goals at each table: ice, sea, then desert. Each round goes to the team that wins the most tables, and one podium ranks everyone. Steer your paddle with the mouse or a finger."
+        logo={<AirHockeyLogo className="w-72 sm:w-96 h-auto mx-auto" />}
+        description="Two teams, up to 16 players, at tables of 4 played side by side. Three short rounds, first to 3 goals: the team that wins the most tables takes the round, and one podium ranks everyone. Steer your paddle with the mouse or a finger."
         startingLabel="Opening the rink..."
         participants={participants}
         isAdmin={isAdmin}
         isStarting={isStarting}
         onStart={onStart}
         onChangeGame={onChangeGame}
-      />
+      >
+        <ol className="grid grid-cols-3 gap-2 w-full max-w-md ib-fade-up" aria-label="The three rounds">
+          {SCENES.map((s, i) => (
+            <li key={s.name} className="rounded-2xl px-2 py-3 text-white shadow-md" style={{ background: s.bg }}>
+              <span className="block text-[10px] font-black uppercase tracking-[0.2em] opacity-80">Round {i + 1}</span>
+              <span className="block font-black text-lg">{s.name}</span>
+              <span className="block text-xs opacity-90">{s.what}</span>
+            </li>
+          ))}
+        </ol>
+      </GameLobby>
     );
   }
 
@@ -89,9 +108,7 @@ const AirHockeyGame: React.FC<Props> = ({
     <div className="ah-play flex flex-col gap-2 w-full">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 w-full min-h-10">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="shrink-0 px-3 py-1 rounded-full text-xs font-black uppercase tracking-[0.2em]" style={{ background: `${META.color}22`, color: META.color }}>
-            {META.emoji} {META.name}
-          </span>
+          <AirHockeyLogo className="shrink-0 h-9 w-auto" />
           <span className="hidden sm:block text-text-muted text-sm truncate">Tables of 4, three rounds, first to 3 goals. Your paddle follows the mouse or a finger. 🔊 on the first click.</span>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">

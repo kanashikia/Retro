@@ -28,6 +28,11 @@ const renderGame = (state: any, { isAdmin = false, error = null as string | null
 describe('AirHockeyGame', () => {
   it('waits in the lobby, without loading the game', () => {
     renderGame({ step: 'lobby' }, { isAdmin: true });
+    // The logo stands for the name, kept as a heading for screen readers; then the three rounds.
+    expect(screen.getByRole('heading', { name: 'Air Hockey' })).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem').map(li => li.textContent)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/Round 1Ice/), expect.stringMatching(/Round 3Desert/)]),
+    );
     expect(screen.getByRole('button', { name: /Start the game/ })).toBeInTheDocument();
     expect(game.airHockey).not.toHaveBeenCalled();
   });
