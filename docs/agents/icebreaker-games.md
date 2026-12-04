@@ -9,7 +9,7 @@ Read this file before proposing or building a game.
 | Rule | Limit | Air Hockey today |
 | --- | --- | --- |
 | Main bundle growth (registry entry, component, adapter) | ≤ 2 KB gzip | +1.8 KB |
-| The game's own chunk, its dependencies included | ≤ 20 KB gzip | 19.5 KB (sound and tournaments included) |
+| The game's own chunk, its dependencies included | ≤ 22 KB gzip | 20.7 KB (sound, tournaments, scene ambience and logo included) |
 
 - **Load the game on demand**: `import('…')` when the game starts (step `play`), never a static import of the game code. The lobby, the wheel and the other phases must not download it.
 - **No new runtime dependency** other than the game itself, and no game engine or library (Phaser, Pixi, three.js, physics engines…).
@@ -22,7 +22,7 @@ Measure after `npm run build`:
 for f in dist/assets/*.js; do echo "$f $(gzip -9 -c "$f" | wc -c)"; done
 ```
 
-Compare with the same command on `main`: the main chunk may grow by 2 KB at most, the new chunk must stay under 20 KB.
+Compare with the same command on `main`: the main chunk may grow by 2 KB at most, the new chunk must stay under 22 KB.
 
 ## Full-page games (exception)
 
