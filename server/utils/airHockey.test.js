@@ -129,7 +129,9 @@ describe('air hockey host', () => {
         });
         try {
             const roster = inbox[0].filter((m) => m.t === 'roster').at(-1);
-            const tables = Object.groupBy(roster.players, (p) => p.table);
+            // No Object.groupBy: CI still runs Node 18 and 20.
+            const tables = {};
+            roster.players.forEach((p) => (tables[p.table] ??= []).push(p));
             expect(Object.values(tables).map((t) => t.length)).toEqual([4, 4, 4, 4]);
             Object.values(tables).forEach((t) => expect(new Set(t.map((p) => p.team)).size).toBe(2));
             expect(inbox[0].filter((m) => m.t === 'match').at(-1)).toMatchObject({ phase: 'ready', round: 1, goals: 3 });
