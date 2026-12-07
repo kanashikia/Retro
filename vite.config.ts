@@ -24,8 +24,14 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [react()],
     build: {
-      // The Tiny FPS tab is a page of its own (fps.html): the game never weighs on the app.
-      rollupOptions: { input: { main: path.resolve(__dirname, 'index.html'), fps: path.resolve(__dirname, 'fps.html') } },
+      // The game tabs are pages of their own (fps.html, airhockey.html): no game weighs on the app.
+      rollupOptions: {
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          fps: path.resolve(__dirname, 'fps.html'),
+          airhockey: path.resolve(__dirname, 'airhockey.html'),
+        },
+      },
     },
     define: {
     },

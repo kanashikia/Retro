@@ -40,7 +40,7 @@ import {
     setExcludedGames,
     FALLBACK_QUESTIONS,
 } from './utils/iceBreaker.js';
-import { createAirHockeyHost, startAirHockeyGame } from './utils/airHockey.js';
+import { airHockeyBots, createAirHockeyHost, isAirHockeyOn, setAirHockeyBots, signAirHockeyTicket, startAirHockeyGame, verifyAirHockeyTicket } from './utils/airHockey.js';
 import { createTinyFpsHost, isFpsMap, isFpsOn, setFpsMap, signFpsTicket, startTinyFpsGame, verifyFpsTicket } from './utils/tinyFps.js';
 import {
     CANNED_CHARADES,
@@ -299,15 +299,18 @@ const getParticipants = async (sessionId) => {
 
 // Helper functions moved to server/utils/sessionHelper.js
 
-// Live Tiny FPS games, one per session and map (see utils/tinyFps.js). Before the session update
-// handlers below, which end a game when its session moves on.
+// Live Tiny FPS games, one per session and map (see utils/tinyFps.js), and Air Hockey games, one
+// per session (see utils/airHockey.js). Before the session update handlers below, which end a game
+// when its session moves on.
 const tinyFps = createTinyFpsHost();
+const airHockey = createAirHockeyHost();
 
 // Local emit: iterate THIS node's sockets in the session and push a filtered view.
 // Optionally resets isReady for everyone in the session on this node.
 const localEmitSessionUpdate = ({ sessionId, sessionData, status, resetReady }) => {
-    // The retro moved on (or another game, or closed): the Tiny FPS tabs this node hosts go.
+    // The retro moved on (or another game, or closed): the game tabs this node hosts go.
     if (!isFpsOn(sessionData, status)) tinyFps.end(sessionId);
+    if (!isAirHockeyOn(sessionData, status)) airHockey.end(sessionId);
     if (resetReady) {
         for (const [sid, data] of socketToUser.entries()) {
             if (data.sessionId === sessionId) {
@@ -556,9 +559,6 @@ const generateAiGroupingContent = async (prompt) => {
     throw lastError || new Error('No AI grouping model configured.');
 };
 
-// Live Air Hockey games, one per session (see utils/airHockey.js).
-const airHockey = createAirHockeyHost();
-
 io.on('connection', (socket) => {
     const ip = socket.handshake.headers['x-forwarded-for'] || socket.handshake.address;
     const ua = socket.handshake.headers['user-agent'];
@@ -688,6 +688,7 @@ io.on('connection', (socket) => {
                 await Session.update({ status: 'closed' }, { where: { sessionId } });
                 io.to(sessionId).emit('session-closed');
                 tinyFps.end(sessionId);
+                airHockey.end(sessionId);
                 console.log(`Session ${sessionId} closed by admin ${actor.id}`);
                 if (typeof callback === 'function') callback({ success: true });
             } else {
@@ -1740,21 +1741,38 @@ Réponds avec un objet JSON { "entries": [ { "word": "...", "definition": "..." 
         }
     });
 
-    // Air Hockey: the live game of the session, once its admin started it. Frames go both ways on
-    // 'airhockey:frame' (JSON text or binary); snapshots are volatile, the next one replaces a lost one.
-    socket.on('airhockey:join', async ({ sessionId }, callback) => {
+    // Air Hockey: the retro tab asks for a ticket, under its session name, for the game tab it opens.
+    socket.on('airhockey:ticket', async ({ sessionId }, callback) => {
         try {
             const auth = await authorizeActor(socket.id, sessionId);
             if (auth.error) return cb(callback, auth);
-            const data = typeof auth.session.data === 'string' ? JSON.parse(auth.session.data) : auth.session.data;
+            cb(callback, { ticket: signAirHockeyTicket({ sessionId: auth.sessionId, user: auth.actor }) });
+        } catch (e) {
+            console.error('[airhockey:ticket]', e);
+            cb(callback, { error: e.message });
+        }
+    });
+
+    // The game tab: no 'join-session', its ticket stands for the player. It gets into the session's
+    // live game, once the admin started it. Frames go both ways on 'airhockey:frame' (JSON text or
+    // binary); snapshots are volatile, the next one replaces a lost one.
+    socket.on('airhockey:join', async ({ ticket }, callback) => {
+        try {
+            const t = verifyAirHockeyTicket(ticket);
+            if (!t) return cb(callback, { error: 'Invalid ticket' });
+            const session = await Session.findOne({ where: { sessionId: t.sessionId } });
+            if (!session) return cb(callback, { error: 'Session not found' });
+            const data = typeof session.data === 'string' ? JSON.parse(session.data) : session.data;
             const state = normalizeIceBreakerState(data?.iceBreakerState);
-            if (data?.phase !== 'ICE_BREAKER' || state.game !== 'airhockey' || state.step !== 'play') {
-                return cb(callback, { error: 'No air hockey game running' });
+            if (!isAirHockeyOn({ ...data, iceBreakerState: state }, session.status)) {
+                return cb(callback, { error: 'No game running' });
             }
-            const name = String(auth.actor.name ?? 'Player').slice(0, 16);
-            airHockey.join(socket.id, auth.sessionId, name, (frame) =>
-                typeof frame === 'string' ? socket.emit('airhockey:frame', frame) : socket.volatile.emit('airhockey:frame', frame));
-            cb(callback, { success: true });
+            airHockey.join(
+                socket.id, t.sessionId, t.name,
+                (frame) => typeof frame === 'string' ? socket.emit('airhockey:frame', frame) : socket.volatile.emit('airhockey:frame', frame),
+                { bots: airHockeyBots(state.airHockeyBots) ?? 0, userId: t.userId, over: (reason) => socket.emit('airhockey:over', { reason }) },
+            );
+            cb(callback, { name: t.name });
         } catch (e) {
             console.error('[airhockey:join]', e);
             cb(callback, { error: e.message });
@@ -1765,6 +1783,25 @@ Réponds avec un objet JSON { "entries": [ { "word": "...", "definition": "..." 
     socket.on('airhockey:leave', () => airHockey.leave(socket.id));
 
     // Tiny FPS: the admin picks the map in the lobby, nobody else.
+    // The admin's bot count in the Air Hockey lobby, for the game its Start opens.
+    socket.on('airhockey:bots', async ({ sessionId, bots }, callback) => {
+        try {
+            if (airHockeyBots(bots) === null) return cb(callback, { error: 'Invalid bot count' });
+            const auth = await authorizeActor(socket.id, sessionId, { requireAdmin: true });
+            if (auth.error) return cb(callback, auth);
+            const res = await mutateSession(auth.sessionId, auth.session, (data) => {
+                if (data.phase !== 'ICE_BREAKER') return null;
+                const state = normalizeIceBreakerState(data.iceBreakerState);
+                if (state.game !== 'airhockey' || state.step === 'play') return null;
+                return { ...data, iceBreakerState: setAirHockeyBots(state, bots) };
+            });
+            cb(callback, res);
+        } catch (e) {
+            console.error('[airhockey:bots]', e);
+            cb(callback, { error: e.message });
+        }
+    });
+
     socket.on('tinyfps:map', async ({ sessionId, map }, callback) => {
         try {
             if (!isFpsMap(map)) return cb(callback, { error: 'Unknown map' });

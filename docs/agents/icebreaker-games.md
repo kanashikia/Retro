@@ -8,12 +8,12 @@ Read this file before proposing or building a game.
 
 | Rule | Limit | Air Hockey today |
 | --- | --- | --- |
-| Main bundle growth (registry entry, component, adapter) | ≤ 2 KB gzip | +1.8 KB |
-| The game's own chunk, its dependencies included | ≤ 20 KB gzip | 19.8 KB (sound included) |
+| Main bundle growth (registry entry, component, adapter) | ≤ 2 KB gzip | +1.8 KB when played in the retro, 1 KB less since it moved to its own tab |
+| The game's own chunk, its dependencies included | ≤ 25 KB gzip | 23.3 KB (air-hockey 2.2: the 3D view in WebGL2 written by hand, sound, tournaments, bots on the server), plus its 0.6 KB page script |
 
 - **Load the game on demand**: `import('…')` when the game starts (step `play`), never a static import of the game code. The lobby, the wheel and the other phases must not download it.
-- **No new runtime dependency** other than the game itself, and no game engine or library (Phaser, Pixi, three.js, physics engines…).
-- **No assets**: no images, fonts, audio or video. Draw with Canvas 2D, SVG, CSS or emoji; synthesise sound with Web Audio (Air Hockey: a few oscillators and noise, muted on demand).
+- **No new runtime dependency** other than the game itself, and no game engine or library (Phaser, Pixi, three.js, physics engines…). Air Hockey draws in 3D with WebGL2 written by hand, no library.
+- **No assets**: no images, models, fonts, audio or video. Draw with Canvas 2D, SVG, CSS, emoji or WebGL by hand; synthesise sound with Web Audio (Air Hockey: a few oscillators and noise, muted on demand).
 - No WebAssembly or Workers for game logic: an ice breaker is a few shapes.
 
 Measure after `npm run build`:
@@ -22,11 +22,13 @@ Measure after `npm run build`:
 for f in dist/assets/*.js; do echo "$f $(gzip -9 -c "$f" | wc -c)"; done
 ```
 
-Compare with the same command on `main`: the main chunk may grow by 2 KB at most, the new chunk must stay under 20 KB.
+Compare with the same command on `main`: the main chunk may grow by 2 KB at most, the new chunk must stay under 25 KB.
 
-## Full-page games (exception)
+## Full-page games
 
 A game that cannot fit the rules above (a 3D game in WebGL, with its own sound) may still come in as a **full-page game**, Tiny FPS ([tiny-fps](https://github.com/korial29/tiny-fps)) being the first. It is played in a tab of its own, never inside the retro.
+
+A game that fits the rules may be played in a tab too, when it needs the whole window to be read well: Air Hockey (`airhockey.html`) is, so that the table spans the full width. It keeps the size rules above.
 
 | Rule | Limit | Tiny FPS today |
 | --- | --- | --- |
@@ -34,9 +36,11 @@ A game that cannot fit the rules above (a 3D game in WebGL, with its own sound) 
 | The game's page | its own Vite entry (`fps.html`), no React | 1.2 KB + Socket.io client |
 | The game's chunk | loaded by its page only, with `import()` | 318 KB gzip |
 
-- **Its own page**: an entry of `build.rollupOptions.input`. The retro page must never reference the game's chunks.
+- **Its own page**: an entry of `build.rollupOptions.input` (`fps.html`, `airhockey.html`), its script in `src/<game>/main.ts`. The retro page must never reference the game's chunks.
+- **Reuse the tab plumbing**: `OpenGameTab` in `src/components/icebreaker/shared.tsx` (ticket, button), `src/gameTab/` on the game page (`readTicket`, `joinGame`, `gameSocket`), `server/utils/gameTicket.js` on the server (`signGameTicket`, `verifyGameTicket`, typed per game).
 - **Opened from a click**, with `window.open(…, '_blank', 'noopener')`, or the browser blocks the tab.
-- **The game tab never joins the retro session** (`join-session`): its socket going would remove the player from the participants. The retro tab asks the server for a short-lived ticket (`tinyfps:ticket`), passed in the URL hash, and the game tab joins the game with it. The server re-checks the session's state at every join.
+- **The game tab never joins the retro session** (`join-session`): its socket going would remove the player from the participants. The retro tab asks the server for a short-lived ticket (`<game>:ticket`), passed in the URL hash, and the game tab joins the game with it (`<game>:join`). The server re-checks the session's state at every join.
+- **Sending a tab off**: when the session leaves the game (another game, the retro starts, the session closes) the server ends it and tells each tab why with `<game>:over` (`ended`); a user opening a second tab sends the first one off (`elsewhere`). The page then says so and points back to the retro.
 - **Sound**: Opus at 12 kbps mono, loaded after the first click; switch the voices off when the game allows it (Tiny FPS: `voices: false`).
 - Everything else below applies: Socket.io and no second server, names from the session, one game per session in this process, inputs capped, snapshots volatile.
 
@@ -62,4 +66,5 @@ A game that cannot fit the rules above (a 3D game in WebGL, with its own sound) 
 ## Tests
 
 - Server: the game's host or state helpers (join, leave, payload caps, name from the session).
-- Client: the lobby does not load the game; the game loads at `play` and is destroyed on leave.
+- Client: the lobby does not load the game; the game loads at `play` and is destroyed on leave. For a game in a tab: the retro tab never loads it, asks for the ticket and opens the page with it.
+- Server, for a game in a tab: the ticket round trip (refused with another secret or another game's ticket), the on/off check, the tabs sent off (`ended`, `elsewhere`).

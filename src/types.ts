@@ -76,6 +76,8 @@ export interface IceBreakerState {
   teamScore?: number;
   // "tinyfps" game: the map the admin picked (a key of FPS_MAPS)
   fpsMap?: string;
+  // "airhockey" game: the bots the admin added, played by the server
+  airHockeyBots?: number;
   /** Start of the current step, for the client-side countdown. */
   roundStartedAt?: number;
   // generic game data, keyed by round then participant id

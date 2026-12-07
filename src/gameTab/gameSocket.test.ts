@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fpsSocket, joinFps } from './fpsSocket';
+import { fpsSocket, joinFps } from '../fps/fpsSocket';
+import { gameSocket, joinGame } from './gameSocket';
 
 /** A Socket.io client stand-in: handlers by event, emits recorded, acks answered by `answer`. */
 const fakeIo = (answer: (ev: string, payload: unknown) => unknown = () => undefined) => {
@@ -67,5 +68,18 @@ describe('fpsSocket', () => {
     t.close();
     t.close();
     expect(io.emit.mock.calls.filter(([ev]) => ev === 'tinyfps:leave')).toHaveLength(1);
+  });
+});
+
+describe('air hockey over the same socket', () => {
+  it('joins and sends on its own events', async () => {
+    const io = fakeIo(() => ({ name: 'Ana' }));
+    await expect(joinGame(io as any, 'airhockey', 't2')).resolves.toEqual({ name: 'Ana' });
+    expect(io.emit).toHaveBeenCalledWith('airhockey:join', { ticket: 't2' }, expect.any(Function));
+    const s = gameSocket(io as any, 'airhockey');
+    s.send('x');
+    expect(io.emit).toHaveBeenLastCalledWith('airhockey:frame', 'x');
+    s.close();
+    expect(io.emit).toHaveBeenLastCalledWith('airhockey:leave');
   });
 });
