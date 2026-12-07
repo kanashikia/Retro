@@ -3,12 +3,10 @@
 // (see airHockey.js). The room (@korial29/tiny-fps/room) is authoritative: clients send 12-byte
 // inputs, the room sends snapshots at 30 Hz. The session only records the map and step 'play'.
 //
-// The game tab does not join the retro session ('join-session'): its socket going away would take
-// the player out of the participants while the retro tab is still open. The retro tab asks for a
-// ticket instead, and the game tab joins the room with it.
-import jwt from 'jsonwebtoken';
+// The game tab joins the room with a ticket the retro tab asked for (see gameTicket.js).
 import { MAPS, Room } from '@korial29/tiny-fps/room';
 import { toArrayBuffer } from './airHockey.js';
+import { signGameTicket, verifyGameTicket } from './gameTicket.js';
 
 export const FPS_MAPS = Object.keys(MAPS);
 export const DEFAULT_FPS_MAP = 'highline';
@@ -17,8 +15,6 @@ export const DEFAULT_FPS_MAP = 'highline';
 export const MAX_FPS_FRAME = 256;
 /** The game's own cap on a name. */
 export const FPS_NAME_MAX = 16;
-/** A ticket only lets its holder into a running game of its session, so it can outlive a match. */
-export const FPS_TICKET_TTL = '4h';
 
 export const isFpsMap = (map) => typeof map === 'string' && Object.hasOwn(MAPS, map);
 
@@ -40,24 +36,10 @@ export const startTinyFpsGame = (state, now = Date.now()) => ({
     roundStartedAt: now,
 });
 
-export const signFpsTicket = ({ sessionId, user }, secret = process.env.JWT_SECRET) =>
-    jwt.sign(
-        { type: 'fps', sessionId: String(sessionId), userId: String(user.id), name: String(user.name ?? 'Player').trim().slice(0, FPS_NAME_MAX) || 'Player' },
-        secret,
-        { expiresIn: FPS_TICKET_TTL },
-    );
+export const signFpsTicket = (ticket, secret) => signGameTicket('fps', ticket, FPS_NAME_MAX, secret);
 
 /** { sessionId, userId, name } or null. */
-export const verifyFpsTicket = (ticket, secret = process.env.JWT_SECRET) => {
-    if (typeof ticket !== 'string' || ticket.length > 2048) return null;
-    try {
-        const t = jwt.verify(ticket, secret);
-        if (t?.type !== 'fps' || !t.sessionId || !t.userId) return null;
-        return { sessionId: String(t.sessionId), userId: String(t.userId), name: String(t.name ?? 'Player') };
-    } catch {
-        return null;
-    }
-};
+export const verifyFpsTicket = (ticket, secret) => verifyGameTicket('fps', ticket, secret);
 
 const pick = (msg, keys) => Object.fromEntries(keys.filter(k => Number.isInteger(msg[k])).map(k => [k, msg[k]]));
 const CHOICE = ['body', 'tone', 'hair', 'role'];

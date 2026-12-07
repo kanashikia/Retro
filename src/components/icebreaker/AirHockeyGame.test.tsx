@@ -17,10 +17,10 @@ const session = (iceBreakerState: any) => ({
   iceBreakerState: { game: 'airhockey', questions: [], currentIndex: 0, ...iceBreakerState },
 });
 
-const renderGame = (state: any, { isAdmin = false, error = null as string | null } = {}) => {
+const renderGame = (state: any, { isAdmin = false } = {}) => {
   const props = {
-    session: session(state) as any, currentUser: ana as any, participants: [ana] as any, isAdmin, isStarting: false,
-    onStart: vi.fn(), onStartRetro: vi.fn(), onChangeGame: vi.fn(), onLeave: vi.fn(), error,
+    session: session(state) as any, participants: [ana] as any, isAdmin, isStarting: false,
+    onStart: vi.fn(), onStartRetro: vi.fn(), onChangeGame: vi.fn(),
   };
   return { props, ...render(<AirHockeyGame {...props} />) };
 };
@@ -85,41 +85,30 @@ describe('AirHockeyGame', () => {
     expect(screen.queryByRole('button', { name: 'One bot more' })).not.toBeInTheDocument();
   });
 
-  it('loads the game once it is on, under the player name, and destroys it on leave', async () => {
-    const { unmount } = renderGame({ step: 'play' });
-    await waitFor(() => expect(game.airHockey).toHaveBeenCalledOnce());
-    const [el, opts] = game.airHockey.mock.calls[0];
-    expect(el).toBeInstanceOf(HTMLDivElement);
-    expect(opts.name).toBe('Ana');
-    expect(opts.socket.binaryType).toBe('arraybuffer');
-    // The rink fills the room the page gives it.
-    expect(opts.fill).toBe(true);
+  it('once on, opens the game in a tab of its own with the ticket in the hash, never loads it here', async () => {
+    const { socket } = await import('../../services/socket');
+    const emit = vi.mocked(socket.emit);
+    emit.mockImplementation(((ev: string, _: unknown, ack?: (r: unknown) => void) => {
+      if (ev === 'airhockey:ticket') ack?.({ ticket: 'a.b/c' });
+    }) as any);
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    renderGame({ step: 'play' });
+    expect(emit).toHaveBeenCalledWith('airhockey:ticket', { sessionId: 's1' }, expect.any(Function));
+    const button = screen.getByRole('button', { name: /Open the game/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(open).toHaveBeenCalledWith('/airhockey.html#t=a.b%2Fc', '_blank', 'noopener');
     expect(screen.getByText('Waiting for the admin to start the retro...')).toBeInTheDocument();
-    unmount();
-    expect(game.destroy).toHaveBeenCalledOnce();
+    expect(game.airHockey).not.toHaveBeenCalled();
+    emit.mockReset();
   });
 
-  it("gives the admin Start Retro, Play another game and Leave in the game's bar", () => {
+  it('gives the admin Start Retro and Play another game while the game is on', () => {
     const { props } = renderGame({ step: 'play' }, { isAdmin: true });
     fireEvent.click(screen.getByRole('button', { name: /Start Retro/ }));
     fireEvent.click(screen.getByRole('button', { name: /Play another game/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Leave session' }));
     expect(props.onStartRetro).toHaveBeenCalledOnce();
     expect(props.onChangeGame).toHaveBeenCalledOnce();
-    expect(props.onLeave).toHaveBeenCalledOnce();
     expect(screen.queryByText('Waiting for the admin to start the retro...')).not.toBeInTheDocument();
-  });
-
-  it('gives a player Leave but not the admin buttons', () => {
-    const { props } = renderGame({ step: 'play' });
-    expect(screen.queryByRole('button', { name: /Start Retro/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Play another game/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Leave session' }));
-    expect(props.onLeave).toHaveBeenCalledOnce();
-  });
-
-  it("shows the board's error in the bar, the board header being hidden", () => {
-    renderGame({ step: 'play' }, { isAdmin: true, error: 'Could not change the game.' });
-    expect(screen.getByRole('alert')).toHaveTextContent('Could not change the game.');
   });
 });

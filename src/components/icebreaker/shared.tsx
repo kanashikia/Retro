@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, Eye, Play, Shuffle, SkipForward, Trophy, Users } from 'lucide-react';
+import { ChevronRight, ExternalLink, Eye, Play, Shuffle, SkipForward, Trophy, Users } from 'lucide-react';
 import { User } from '../../types';
 import { IceBreakerGameMeta } from '../../icebreaker/games';
+import { socket } from '../../services/socket';
+import type { TabGame } from '../../gameTab/gameSocket';
 
 export const MEDALS = ['🥇', '🥈', '🥉'];
 
@@ -235,3 +237,69 @@ export const PlayerChips: React.FC<{ players: User[]; isDone: (player: User) => 
     ))}
   </div>
 );
+
+/** Tries for a ticket while the socket rejoins its session after a reconnect. */
+const TICKET_TRIES = 5;
+const TICKET_RETRY_MS = 500;
+
+/**
+ * A game played in a tab of its own (page), the whole window. The ticket asked for here lets that
+ * tab into the session's game under this player's name, without joining the retro session a second
+ * time (see server/utils/gameTicket.js).
+ */
+export const OpenGameTab: React.FC<{ sessionId: string; game: TabGame; page: string; color: string; hint: string }> = ({
+  sessionId, game, page, color, hint,
+}) => {
+  const [ticket, setTicket] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let gone = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    // After a reconnect the socket is a new one: the server knows it once it has rejoined the
+    // session, which may still be on its way. Until then it answers 'Missing actor': try again.
+    const ask = (left = TICKET_TRIES) => {
+      clearTimeout(retry);
+      socket.emit(`${game}:ticket`, { sessionId }, (res: { ticket?: string; error?: string } | undefined) => {
+        if (gone) return;
+        if (res?.ticket) {
+          setTicket(res.ticket);
+          setFailed(false);
+        } else if (left > 1) {
+          retry = setTimeout(() => ask(left - 1), TICKET_RETRY_MS);
+        } else {
+          setFailed(true);
+        }
+      });
+    };
+    const again = () => ask();
+    ask();
+    socket.on('connect', again);
+    return () => {
+      gone = true;
+      clearTimeout(retry);
+      socket.off('connect', again);
+    };
+  }, [sessionId, game]);
+
+  // Opened from the click itself, or the browser blocks the tab.
+  const open = () => ticket && window.open(`${page}#t=${encodeURIComponent(ticket)}`, '_blank', 'noopener');
+
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <button
+        onClick={open}
+        disabled={!ticket}
+        className="flex items-center gap-2 px-8 py-4 text-white font-bold rounded-2xl transition-all disabled:opacity-50 text-lg shadow-lg active:scale-[0.98]"
+        style={{ background: color, boxShadow: `0 10px 30px -10px ${color}` }}
+      >
+        <ExternalLink className="w-5 h-5" /> Open the game
+      </button>
+      <p className="text-xs text-text-muted max-w-sm text-center">
+        {failed
+          ? 'Could not get you in. Reload the page and try again.'
+          : hint}
+      </p>
+    </div>
+  );
+};

@@ -2,19 +2,7 @@
 // the socket, the game loaded on demand, and a line of text when something goes wrong.
 import { socket } from '../services/socket';
 import { fpsSocket, joinFps } from './fpsSocket';
-
-/** The ticket rides in the hash (never sent to a server), then stays in this tab for a reload. */
-const TICKET_KEY = 'retro_fps_ticket';
-
-const readTicket = (): string | null => {
-  const fromHash = new URLSearchParams(location.hash.slice(1)).get('t');
-  if (fromHash) {
-    try { sessionStorage.setItem(TICKET_KEY, fromHash); } catch { /* private mode: the hash only */ }
-    history.replaceState(null, '', location.pathname);
-    return fromHash;
-  }
-  try { return sessionStorage.getItem(TICKET_KEY); } catch { return null; }
-};
+import { readTicket } from '../gameTab/ticket';
 
 const el = document.getElementById('game')!;
 const msg = document.getElementById('msg')!;
@@ -23,7 +11,7 @@ const say = (text: string | null) => {
   msg.textContent = text ?? '';
 };
 
-const ticket = readTicket();
+const ticket = readTicket('retro_fps_ticket');
 let game: { destroy(): void } | undefined;
 /** The character screen opens the first time only; after a reconnect the player is back at once. */
 let started = false;
